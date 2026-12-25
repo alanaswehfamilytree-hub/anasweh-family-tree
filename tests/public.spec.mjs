@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { sampleData } from './sample.mjs';
-import { card, expectArabicOnly, expectCleanTree, expectReadable, isPhone, open, place, scale, settle, shot, touchPath } from './helpers.mjs';
+import { card, expectArabicOnly, expectCleanTree, expectReadable, isPhone, open, place, scale, settle, shot, touchPath, useSample } from './helpers.mjs';
+
+test.beforeEach(useSample);
 
 test('loads: Arabic only, RTL, clean layout, no errors, nothing external', async ({ page, baseURL }, info) => {
   const errors = [];

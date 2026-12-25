@@ -1,7 +1,9 @@
 // The list that phones open on. Skipped on computers.
 import { test, expect } from '@playwright/test';
 import { sampleData } from './sample.mjs';
-import { card, expectArabicOnly, expectCleanList, isPhone, settle, shot } from './helpers.mjs';
+import { card, expectArabicOnly, expectCleanList, isPhone, settle, shot, useSample } from './helpers.mjs';
+
+test.beforeEach(useSample);
 
 const start = async (page) => {
   await page.goto('./');

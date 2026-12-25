@@ -1,4 +1,13 @@
 import { expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { sampleData } from './sample.mjs';
+
+const published = JSON.parse(readFileSync('data/family.json', 'utf8'));
+
+// The tests know the sample people. Once the real names are published they get the sample in their place.
+export async function useSample({ page }) {
+  if (!published.sample) await page.route('**/data/family.json', (route) => route.fulfill({ json: sampleData(150) }));
+}
 
 export async function shot(page, info, name) {
   const file = `${info.project.name}-${name}`.replace(/[^\w-]+/g, '_');
