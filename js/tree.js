@@ -1,6 +1,6 @@
 // Draws the tree as SVG: stone plaques, gold links, the light that runs from the grandfather to the
 // selected person, and the camera (pan, zoom, pinch). Shared by the public page and the admin page.
-import { publicCode, toArabicDigits, pathToRoot } from './core.js';
+import { pathToRoot, publicCode, singleLine, toArabicDigits } from './core.js';
 import { starPath } from './ornament.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -12,6 +12,7 @@ const ROOT_BOTTOM = 100;
 const GAP_X = 34;
 const COUSIN_GAP = 50;
 const ROW = 196;
+const LINE_ROW = 144; // closer rows for the single line between the grandfather and the first branching
 const MAX_SCALE = 2.2;
 const FAR_SCALE = 0.3;
 const READABLE = 15.5; // the smallest size, in screen pixels, of a name in a framed group
@@ -78,10 +79,14 @@ function fitRootName(name) {
 }
 
 // Compact tidy layout using subtree contours. The eldest son ends up on the right.
+// Separate roots stand beside the grandfather, to his left.
 export function layoutTree(model, isOpen, stretch = 1) {
   const offsets = new Map();
   const visit = (person) => {
-    const kids = isOpen(person.id) ? model.children.get(person.id) : [];
+    const top = person === null;
+    let kids = [];
+    if (top) kids = model.roots;
+    else if (isOpen(person.id)) kids = model.children.get(person.id);
     let left = [];
     let right = [];
     const at = [];
@@ -91,24 +96,31 @@ export function layoutTree(model, isOpen, stretch = 1) {
       if (i > 0) {
         shift = -Infinity;
         for (let d = 0; d < Math.min(right.length, c.left.length); d += 1) {
-          shift = Math.max(shift, right[d] - c.left[d] + CARD_W + (d === 0 ? GAP_X : COUSIN_GAP));
+          const gap = top && d === 0 ? ROOT_HALF - CARD_W / 2 + COUSIN_GAP : COUSIN_GAP;
+          shift = Math.max(shift, right[d] - c.left[d] + CARD_W + (d === 0 && !top ? GAP_X : gap));
         }
       }
       at.push(shift);
       c.left.forEach((v, d) => { if (d >= left.length) left[d] = v + shift; });
       c.right.forEach((v, d) => { right[d] = v + shift; });
     });
-    const mid = kids.length ? (at[0] + at[at.length - 1]) / 2 : 0;
+    const mid = kids.length && !top ? (at[0] + at[at.length - 1]) / 2 : 0;
     kids.forEach((kid, i) => offsets.set(kid.id, at[i] - mid));
     return { left: [0, ...left.map((v) => v - mid)], right: [0, ...right.map((v) => v - mid)] };
   };
-  visit(model.root);
+  visit(null);
+  const line = singleLine(model, model.root).length - 1;
+  const rowY = (depth) => {
+    if (!depth) return 0;
+    const close = Math.min(depth, line);
+    return ((close ? 66 : 90) + close * LINE_ROW + (depth - close) * ROW) * stretch;
+  };
   const nodes = [];
   const place = (person, x, depth) => {
-    nodes.push({ person, x: -x, y: depth ? (90 + depth * ROW) * stretch : 0, depth });
+    nodes.push({ person, x: -x, y: rowY(depth), depth });
     if (isOpen(person.id)) for (const kid of model.children.get(person.id)) place(kid, x + offsets.get(kid.id), depth + 1);
   };
-  place(model.root, 0, 0);
+  for (const root of model.roots) place(root, offsets.get(root.id), 0);
   return nodes;
 }
 
@@ -148,7 +160,7 @@ export class TreeView {
     this.halo.style.display = 'none';
     this.beam.style.display = 'none';
     this.bindEvents();
-    new ResizeObserver(() => this.onResize()).observe(svg);
+    new ResizeObserver(([{ contentRect: r }]) => this.onResize(r.width, r.height)).observe(svg);
   }
 
   /* ----- data ----- */
@@ -184,8 +196,8 @@ export class TreeView {
       seen.add(person.id);
       let item = this.items.get(person.id);
       if (!item) {
-        item = { person, depth, x, y, s: 0, wait: 0, isRoot: person.fatherId === null };
-        const place = item.isRoot ? 0 : this.model.children.get(person.fatherId).indexOf(person);
+        item = { person, depth, x, y, s: 0, wait: 0, isRoot: person === this.model.root };
+        const place = person.fatherId === null ? 0 : this.model.children.get(person.fatherId).indexOf(person);
         item.wait = Math.min(place, 8) * 0.14;
         this.draw(item);
         this.items.set(person.id, item);
@@ -247,9 +259,12 @@ export class TreeView {
       write(person.name, 'name', 48, n.size.toFixed(1));
       write(code, 'code', 80, 18);
     } else {
-      n.link = el('g', {}, this.linkLayer);
-      n.linkBack = el('path', { class: 'link-shadow', pathLength: 1 }, n.link);
-      n.linkLine = el('path', { class: 'link', pathLength: 1 }, n.link);
+      if (person.fatherId === null) write('فرع غير موصول', 'note', -68, 26);
+      else {
+        n.link = el('g', {}, this.linkLayer);
+        n.linkBack = el('path', { class: 'link-shadow', pathLength: 1 }, n.link);
+        n.linkLine = el('path', { class: 'link', pathLength: 1 }, n.link);
+      }
       const { size, lines } = fitName(person.name);
       n.size = size;
       if (lines.length === 1) write(lines[0], 'name', -2, size);
@@ -428,16 +443,21 @@ export class TreeView {
         open.add(person.id);
         this.model.children.get(person.id).forEach((kid) => visit(kid, d + 1));
       };
-      visit(this.model.root, 0);
+      // The single line at the top is always open: generations are counted from the first branching.
+      line.forEach((person) => { if (this.hasSons(person.id)) open.add(person.id); });
+      visit(line[line.length - 1], 0);
       return open;
     };
+    const line = singleLine(this.model, this.model.root);
     const area = this.freeArea();
     this.stretch = 1;
     this.open = levels(1);
     let grandsons = false;
     for (let depth = 2; depth <= 3; depth += 1) {
       const open = levels(depth);
-      const xs = layoutTree(this.model, (id) => open.has(id)).map((n) => n.x);
+      const nodes = layoutTree(this.model, (id) => open.has(id));
+      const xs = nodes.map((n) => n.x);
+      if (line.length > 1 && area.height / (Math.max(...nodes.map((n) => n.y)) + ROOT_TOP + CARD_H) < 0.45) break;
       if ((area.width - 32) / (Math.max(...xs) - Math.min(...xs) + CARD_W) < 0.5) break;
       this.open = open;
       grandsons = true;
@@ -568,7 +588,7 @@ export class TreeView {
     if (this.growing) this.step(dt);
     if (this.dirty) { this.dirty = false; this.apply(); }
     this.report();
-    const alive = !this.calm.matches && this.items.size > 0;
+    const alive = !this.calm.matches && this.items.size > 0 && !this.hidden;
     if (alive) this.shine(now / 1000);
     this.frame = alive || this.fly || this.growing || this.dirty ? requestAnimationFrame(this.tick) : 0;
   };
@@ -648,10 +668,11 @@ export class TreeView {
     this.beam.setAttribute('opacity', u > 1 ? 0 : 0.95);
   }
 
-  onResize() {
-    if (!this.model) return;
-    const width = this.svg.clientWidth;
-    const height = this.svg.clientHeight;
+  onResize(width, height) {
+    // Nothing to do while the phone list covers the tree.
+    this.hidden = !width;
+    if (!this.model || this.hidden) return;
+    this.wake();
     if (this.size && (Math.abs(width - this.size.width) > 40 || Math.abs(height - this.size.height) > 160)) {
       if (this.selected) this.focusOn(this.selected, 700);
       else if (this.atHome) this.resetView();

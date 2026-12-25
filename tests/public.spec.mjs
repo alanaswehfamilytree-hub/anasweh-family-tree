@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { sampleData } from './sample.mjs';
-import { card, expectArabicOnly, expectCleanTree, expectReadable, open, place, scale, settle, shot, touchPath } from './helpers.mjs';
+import { card, expectArabicOnly, expectCleanTree, expectReadable, isPhone, open, place, scale, settle, shot, touchPath } from './helpers.mjs';
 
 test('loads: Arabic only, RTL, clean layout, no errors, nothing external', async ({ page, baseURL }, info) => {
   const errors = [];
@@ -81,10 +81,11 @@ test('zoom buttons, show all and fold', async ({ page }, info) => {
 test('search, person card, path highlight and details', async ({ page }, info) => {
   await open(page);
   await page.fill('#search', 'عبدالرحمن');
-  await expect(page.locator('#results li').first()).toContainText('عبد الرحمن');
+  await expect(page.locator('#results [role="option"]').first()).toContainText('عبد الرحمن');
+  await expect(page.locator('#results .count')).toHaveText(/^النتائج: [٠-٩]+$/);
   await expectArabicOnly(page);
   await shot(page, info, '04-search');
-  await page.locator('#results li').nth(1).click();
+  await page.locator('#results [role="option"]').nth(1).click();
   await settle(page);
   await expect(page.locator('#person-name')).toHaveText('عبد الرحمن');
   await expect(page.locator('#person-lineage')).toContainText(' بن ');
@@ -201,6 +202,7 @@ test('a father with many sons keeps names readable, and the rest are reached by 
 test('opens straight on the tree: visible, still and ready to tap, with nothing over it', async ({ page }, info) => {
   await page.goto('./');
   await page.waitForSelector('body[data-ready]');
+  test.skip(await isPhone(page), 'phones open on the list, tested in phone.spec.mjs');
   // No waiting here: everything must be in place in the first moment.
   const first = await page.evaluate(() => {
     const nodes = [...document.querySelectorAll('#tree .node')];
@@ -229,8 +231,7 @@ test('opens straight on the tree: visible, still and ready to tap, with nothing 
 
 test('reduced motion: no movement', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('./');
-  await page.waitForSelector('body[data-ready]');
+  await open(page);
   await page.fill('#search', 'مصطفى');
   await page.keyboard.press('Enter');
   expect(await page.locator('#tree').getAttribute('data-moving'), 'the view changes at once').toBe('no');

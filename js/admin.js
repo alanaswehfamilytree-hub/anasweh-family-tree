@@ -171,9 +171,9 @@ function openEditor(id) {
   fillEditor(person, `${person.name} (${publicCode(id)})`, `${lineage(model, id)}. الرمز الداخلي: ${id}`);
   $('person-actions').hidden = false;
   $('photo-field').hidden = false;
-  $('order-field').hidden = id === ROOT_ID;
+  $('order-field').hidden = person.fatherId === null;
   $('f-order').value = person.order;
-  $('f-order').max = id === ROOT_ID ? 1 : model.children.get(person.fatherId).length;
+  $('f-order').max = person.fatherId === null ? 1 : model.children.get(person.fatherId).length;
   const sons = model.children.get(id).length;
   $('delete').disabled = sons > 0 || id === ROOT_ID;
   $('delete').title = sons ? 'لا يمكن حذفه لأن له أبناء في الشجرة' : '';
@@ -328,7 +328,9 @@ $('import-show').addEventListener('click', () => {
   }
   showErrors($('import-errors'), errors);
   if (errors.length) { importResult = null; return; }
-  $('import-summary').textContent = `عدد الأسماء في القائمة: ${toArabicDigits(rows.length)}. راجع الشجرة ثم اضغط «تأكيد الاستيراد».`;
+  const apart = replace ? rows.filter((r) => r.parent === -1).length - 1 : 0;
+  const note = apart ? ` منها فروع منفصلة لا تتصل بالجد الأول: ${toArabicDigits(apart)}.` : '';
+  $('import-summary').textContent = `عدد الأسماء في القائمة: ${toArabicDigits(rows.length)}.${note} راجع الشجرة ثم اضغط «تأكيد الاستيراد».`;
   $('import-preview').hidden = false;
   importTree ||= new TreeView($('import-tree'));
   importTree.setModel(buildModel(importResult.data));

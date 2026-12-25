@@ -6,7 +6,10 @@ export const CONTACT_EMAIL = 'alanaswehfamilytree@gmail.com';
 const ABJAD = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل', 'م', 'ن',
   'س', 'ع', 'ف', 'ص', 'ق', 'ر', 'ش', 'ت', 'ث', 'خ', 'ذ', 'ض', 'ظ', 'غ'];
 
-export const ID_PATTERN = /^(ANS|[A-Z]{1,2}(\.[1-9]\d*)*)$/;
+// ANS is the first grandfather. ANS.2, ANS.3 ... are the single line below him, one son each.
+// A letter starts a branch: a son of someone in that line, or a separate root with no known father.
+// Everyone else is his father's ID with a number added.
+export const ID_PATTERN = /^(ANS(\.([2-9]|[1-9]\d+))?|[A-Z]{1,2}(\.[1-9]\d*)*)$/;
 export const PHOTO_PATTERN = /^photos\/[A-Za-z0-9-]+\.jpg$/;
 
 /* ---------- digits and codes ---------- */
@@ -48,15 +51,19 @@ function branchLetter(n) {
 }
 
 export function publicCode(id) {
-  if (id === ROOT_ID) return 'الجد';
   const [letters, ...rest] = id.split('.');
-  return [branchLetter(lettersToNumber(letters)), ...rest.map(toArabicDigits)].join('-');
+  return [letters === ROOT_ID ? 'الجد' : branchLetter(lettersToNumber(letters)), ...rest.map(toArabicDigits)].join('-');
 }
 
-export function parentIdOf(id) {
-  if (id === ROOT_ID) return null;
-  const cut = id.lastIndexOf('.');
-  return cut === -1 ? ROOT_ID : id.slice(0, cut);
+const isForefather = (id) => id === ROOT_ID || id.startsWith(`${ROOT_ID}.`);
+const isBranch = (id) => !isForefather(id) && !id.includes('.');
+
+function fatherFits(id, fatherId) {
+  if (id === ROOT_ID) return fatherId === null;
+  if (isBranch(id)) return fatherId === null || isForefather(fatherId);
+  const [, start, n] = id.match(/^(.*)\.(\d+)$/);
+  if (start === ROOT_ID) return fatherId === (n === '2' ? ROOT_ID : `${ROOT_ID}.${n - 1}`);
+  return fatherId === start;
 }
 
 function childIndex(id) {
@@ -66,13 +73,15 @@ function childIndex(id) {
 
 // IDs are permanent: deleted ones stay in retiredIds, so a new son never receives an old ID.
 export function nextChildId(data, fatherId) {
+  // All branch letters come from one series, whoever the father is, so no letter appears twice.
+  const branch = fatherId === null || isForefather(fatherId);
   let max = 0;
   const consider = (id) => {
-    if (id !== ROOT_ID && parentIdOf(id) === fatherId) max = Math.max(max, childIndex(id));
+    if (branch ? isBranch(id) : id.slice(0, id.lastIndexOf('.')) === fatherId) max = Math.max(max, childIndex(id));
   };
   data.people.forEach((p) => consider(p.id));
   (data.retiredIds || []).forEach(consider);
-  return fatherId === ROOT_ID ? numberToLetters(max + 1) : `${fatherId}.${max + 1}`;
+  return branch ? numberToLetters(max + 1) : `${fatherId}.${max + 1}`;
 }
 
 /* ---------- model ---------- */
@@ -80,13 +89,38 @@ export function nextChildId(data, fatherId) {
 export function buildModel(data) {
   const byId = new Map(data.people.map((p) => [p.id, p]));
   const children = new Map(data.people.map((p) => [p.id, []]));
-  let root = null;
-  for (const p of data.people) {
-    if (p.fatherId === null) root = p;
-    else children.get(p.fatherId)?.push(p);
-  }
-  for (const list of children.values()) list.sort((a, b) => a.order - b.order);
-  return { data, byId, children, root };
+  const roots = [];
+  for (const p of data.people) (p.fatherId === null ? roots : children.get(p.fatherId))?.push(p);
+  for (const list of [roots, ...children.values()]) list.sort((a, b) => a.order - b.order);
+  // The first grandfather leads; any other root is a branch whose link to him is not known.
+  return { data, byId, children, root: byId.get(ROOT_ID), roots };
+}
+
+// The person, then his only son, and so on until someone has no son or several.
+export function singleLine(model, person) {
+  const line = [person];
+  for (let sons = model.children.get(person.id); sons.length === 1; sons = model.children.get(sons[0].id)) line.push(sons[0]);
+  return line;
+}
+
+export function countDescendants(model, id) {
+  return model.children.get(id).reduce((sum, son) => sum + 1 + countDescendants(model, son.id), 0);
+}
+
+export function sonsText(n) {
+  if (n === 1) return 'ابن واحد';
+  if (n === 2) return 'ابنان';
+  return `${toArabicDigits(n)} ${n % 100 > 2 && n % 100 < 11 ? 'أبناء' : 'ابنًا'}`;
+}
+
+// The optional facts about a person, as [label, text] pairs.
+export function personDetails(person) {
+  return [
+    ['سنة الميلاد', person.birthYear && toArabicDigits(person.birthYear)],
+    ['سنة الوفاة', person.deathYear && toArabicDigits(person.deathYear)],
+    ['العمل', person.job],
+    ['نبذة', person.bio],
+  ].filter(([, value]) => value);
 }
 
 export function pathToRoot(model, id) {
@@ -101,6 +135,7 @@ export function lineage(model, id) {
 
 /* ---------- search ---------- */
 
+// For comparing only: stored names are never changed.
 export function normalizeArabic(text) {
   return toLatinDigits(text)
     .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u0640]/g, '')
@@ -110,6 +145,7 @@ export function normalizeArabic(text) {
     .replace(/ء/g, '')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
+    .replace(/[()]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -118,15 +154,21 @@ const squeeze = (text) => text.replace(/ /g, '');
 const dropBin = (text) => text.split(' ').filter((w) => w !== 'بن' && w !== 'ابن').join(' ');
 
 export function buildSearchIndex(model) {
-  return model.data.people.map((person) => ({
-    person,
-    name: squeeze(normalizeArabic(person.name)),
-    chain: squeeze(dropBin(normalizeArabic(pathToRoot(model, person.id).map((p) => p.name).join(' ')))),
-    code: squeeze(normalizeArabic(publicCode(person.id))),
-  }));
+  const key = (names) => squeeze(dropBin(normalizeArabic(names.join(' '))));
+  return model.data.people.map((person) => {
+    const names = pathToRoot(model, person.id).map((p) => p.name);
+    return {
+      person,
+      name: squeeze(normalizeArabic(person.name)),
+      // A nickname in brackets may be typed or left out.
+      chains: [key(names), key(names.map((n) => n.replace(/\(.*?\)/g, ' ')))],
+      code: squeeze(normalizeArabic(publicCode(person.id))),
+    };
+  });
 }
 
-export function search(index, query, limit = 30) {
+// Finds a name, a name followed by the names of his fathers, or a code. Returns every match, best first.
+export function search(index, query) {
   const q = squeeze(dropBin(normalizeArabic(query)));
   if (!q) return [];
   const hits = [];
@@ -134,12 +176,12 @@ export function search(index, query, limit = 30) {
     let rank = -1;
     if (entry.name === q || entry.code === q) rank = 0;
     else if (entry.name.startsWith(q)) rank = 1;
-    else if (entry.chain.startsWith(q)) rank = 2;
+    else if (entry.chains.some((chain) => chain.startsWith(q))) rank = 2;
     else if (entry.name.includes(q)) rank = 3;
     if (rank >= 0) hits.push({ rank, person: entry.person });
   }
   hits.sort((a, b) => a.rank - b.rank || a.person.id.length - b.person.id.length);
-  return hits.slice(0, limit).map((h) => h.person);
+  return hits.map((h) => h.person);
 }
 
 /* ---------- request email ---------- */
@@ -240,7 +282,7 @@ export function validateData(data) {
   for (const p of data.people) {
     if (!p || !ID_PATTERN.test(p.id)) continue;
     const where = `${p.id}: `;
-    if (p.fatherId !== parentIdOf(p.id)) errors.push(`${where}الأب لا يطابق الرمز`);
+    if (!fatherFits(p.id, p.fatherId)) errors.push(`${where}الأب لا يطابق الرمز`);
     else if (p.fatherId !== null && !ids.has(p.fatherId)) errors.push(`${where}الأب غير موجود`);
     if (!Number.isInteger(p.order) || p.order < 1) errors.push(`${where}الترتيب غير صالح`);
     for (const key of Object.keys(p)) if (!PERSON_KEYS.has(key)) errors.push(`${where}حقل غير معروف`);
@@ -327,16 +369,28 @@ export function parseIndentedList(text) {
 }
 
 // fatherId === null replaces the whole (sample) tree; otherwise the list is added under that person.
+// In a new tree the first name is the grandfather, a single line below him is numbered ANS.2, ANS.3 ...
+// until it branches, and any further name without indentation starts a separate branch.
 export function importRows(data, rows, fatherId) {
   let next = fatherId === null ? { schema: 1, sample: false, people: [], retiredIds: [] } : clone(data);
   const ids = [];
   const counts = new Map();
   for (const p of next.people) counts.set(p.fatherId, (counts.get(p.fatherId) || 0) + 1);
-  const tops = rows.filter((r) => r.parent === -1).length;
-  if (fatherId === null && tops !== 1) throw new Error('يجب أن تبدأ القائمة باسم واحد هو الجد الأول، وتحته الجميع بمسافة');
+  const sonsOf = (index) => rows.filter((r) => r.parent === index);
+  const trunk = [];
+  if (fatherId === null) {
+    if (!rows.length || (rows.length > 1 && !sonsOf(0).length)) throw new Error('يجب أن تبدأ القائمة بالجد الأول، وتحته أبناؤه بمسافة');
+    let line = [rows[0]];
+    while (line.length === 1) { trunk.push(line[0].index); line = sonsOf(line[0].index); }
+    // A line that never branches has no forefathers to number: only the first man is ANS.
+    if (!line.length) trunk.length = 1;
+  }
   for (const row of rows) {
     const father = row.parent === -1 ? fatherId : ids[row.parent];
-    const id = father === null ? ROOT_ID : nextChildId(next, father);
+    const place = trunk.indexOf(row.index);
+    let id;
+    if (place === -1) id = nextChildId(next, father);
+    else id = place ? `${ROOT_ID}.${place + 1}` : ROOT_ID;
     const order = (counts.get(father) || 0) + 1;
     counts.set(father, order);
     ids.push(id);

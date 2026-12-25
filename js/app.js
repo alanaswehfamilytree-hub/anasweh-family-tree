@@ -1,7 +1,8 @@
-import { buildModel, validateData, publicCode, pathToRoot, toArabicDigits, requestMailto, requestText, CONTACT_EMAIL } from './core.js';
+import { buildModel, validateData, pathToRoot, personDetails, publicCode, toArabicDigits, requestMailto, requestText, CONTACT_EMAIL } from './core.js';
 import { TreeView } from './tree.js';
 import { attachSearch } from './search.js';
 import { startSky } from './sky.js';
+import { PhoneList } from './phone.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
@@ -10,7 +11,8 @@ const tools = $('tools');
 const help = $('request-help');
 
 let model = null;
-let current = null;
+let current = null; // the person in the panel
+let asked = null; // the person the request is about
 
 // How much of the stage the panel, the search box and the buttons cover on each side.
 function insets(whole) {
@@ -21,6 +23,7 @@ function insets(whole) {
   const sideways = matchMedia('(min-width: 480px) and (max-height: 500px)').matches;
   if (sideways) {
     // Phones held sideways: buttons on the right, the panel on the left.
+    covered.top = 8;
     covered.right = row.width + 16;
     if (current) covered.left = card.offsetWidth;
     return covered;
@@ -34,6 +37,40 @@ function insets(whole) {
 const tree = new TreeView($('tree'), { onSelect: openCard, getInsets: insets, accordion: true });
 const finder = attachSearch($('search'), $('results'), (id) => tree.select(id));
 startSky($('sky'), () => (tree.view.x - stage.clientWidth / 2) * 0.03);
+
+/* ---------- phones: a list that leads from father to son, with the tree one tap away ---------- */
+
+const phone = matchMedia('(max-width: 760px), (max-height: 500px) and (any-pointer: coarse)');
+const list = new PhoneList({ onRequest: askAbout, onMap: openMap, onLeaveMap: closeMap });
+
+function openMap(id) {
+  document.body.classList.add('map');
+  if (tree.model !== model) tree.setModel(model);
+  if (id === model.root.id) tree.resetView();
+  else tree.select(id, { notify: false });
+}
+
+// Returns the person who was chosen last on the tree, so that the list opens on him.
+function closeMap() {
+  const id = tree.selected;
+  closeCard();
+  document.body.classList.remove('map');
+  return id;
+}
+
+function arrange() {
+  if (phone.matches) {
+    const id = tree.model && tree.selected;
+    if (id) closeCard();
+    list.start(id);
+    return;
+  }
+  const id = list.stop();
+  document.body.classList.remove('map');
+  if (tree.model !== model) tree.setModel(model);
+  if (id && id !== model.root.id) tree.select(id);
+}
+phone.addEventListener('change', () => { if (model) arrange(); });
 
 function openCard(id) {
   const person = model.byId.get(id);
@@ -57,12 +94,7 @@ function openCard(id) {
     photo.src = person.photo;
     photo.alt = `صورة ${person.name}`;
   } else photo.removeAttribute('src');
-  const details = [
-    ['سنة الميلاد', person.birthYear && toArabicDigits(person.birthYear)],
-    ['سنة الوفاة', person.deathYear && toArabicDigits(person.deathYear)],
-    ['العمل', person.job],
-    ['نبذة', person.bio],
-  ].filter(([, value]) => value);
+  const details = personDetails(person);
   $('person-details').replaceChildren(...details.map(([label, value]) => {
     const row = document.createElement('div');
     const dt = document.createElement('dt');
@@ -118,14 +150,17 @@ $('zoom-out').addEventListener('click', () => tree.zoomBy(1 / 1.4));
 $('show-all').addEventListener('click', () => { closeCard(); tree.showAll(); toast('اضغط على الشجرة لتقريبها'); });
 $('reset').addEventListener('click', () => { closeCard(); tree.resetView(); });
 $('close').addEventListener('click', closeCard);
-$('request').addEventListener('click', () => {
+// The link itself opens the mail program; this window helps whoever has none.
+function askAbout(id) {
+  asked = id;
   if (!help.open) help.showModal();
-});
+}
+$('request').addEventListener('click', () => askAbout(current));
 $('request-close').addEventListener('click', () => help.close());
 help.addEventListener('click', (e) => { if (e.target === help) help.close(); });
 $('email').textContent = CONTACT_EMAIL;
 $('copy-email').addEventListener('click', () => copy(CONTACT_EMAIL, 'تم نسخ العنوان'));
-$('copy-text').addEventListener('click', () => copy(requestText(model, current), 'تم نسخ نص الطلب'));
+$('copy-text').addEventListener('click', () => copy(requestText(model, asked), 'تم نسخ نص الطلب'));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && current && !help.open) closeCard(); });
 
 async function load() {
@@ -145,7 +180,8 @@ async function load() {
     ]);
     model = buildModel(data);
     finder.setModel(model);
-    tree.setModel(model);
+    list.setModel(model);
+    arrange();
     $('message').hidden = true;
     document.body.dataset.ready = 'yes';
   } catch {

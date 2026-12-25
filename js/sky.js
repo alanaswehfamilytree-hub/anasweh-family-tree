@@ -54,7 +54,8 @@ export function startSky(canvas, drift) {
   const update = () => {
     cancelAnimationFrame(frame);
     document.documentElement.classList.toggle('asleep', document.hidden);
-    if (document.hidden) return;
+    // Hidden by the phone list, the canvas has no size and needs no drawing.
+    if (document.hidden || !w) return;
     if (calm.matches) draw(3);
     else frame = requestAnimationFrame(tick);
   };

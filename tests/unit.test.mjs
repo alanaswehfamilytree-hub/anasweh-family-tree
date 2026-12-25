@@ -19,7 +19,11 @@ function textFiles(dir = root) {
   });
 }
 const people = (...list) => ({ schema: 1, sample: false, people: list, retiredIds: [] });
-const person = (id, order = 1, name = 'أحمد') => ({ id, fatherId: core.parentIdOf(id), name, order });
+const fatherOf = (id) => (id.includes('.') ? id.slice(0, id.lastIndexOf('.')) : 'ANS');
+const person = (id, order = 1, name = 'أحمد', fatherId = id === 'ANS' ? null : fatherOf(id)) => ({ id, fatherId, name, order });
+// A line of three grandfathers that then branches, and a separate root.
+const forest = () => people(person('ANS', 1, 'سالم'), person('ANS.2', 1, 'خالد', 'ANS'), person('ANS.3', 1, 'عمر', 'ANS.2'),
+  person('A', 1, 'سعد', 'ANS.3'), person('B', 2, 'فهد (أبو زيد)', 'ANS.3'), person('B.1', 1, 'زيد'), person('C', 2, 'ماجد', null), person('C.1', 1, 'راشد'));
 
 test('the clan name is never misspelled anywhere in the site or data', () => {
   // The wrong spellings are built from code points so that this file does not contain them.
@@ -112,6 +116,50 @@ test('IDs are permanent: never renumbered and never reused', () => {
   assert.throws(() => core.removePerson(data, 'A'), /أبناء/);
   assert.throws(() => core.removePerson(data, 'ANS'));
   assert.deepEqual(core.validateData(data), []);
+});
+
+test('several roots and a numbered line of grandfathers', () => {
+  const data = forest();
+  assert.deepEqual(core.validateData(data), []);
+  const model = core.buildModel(data);
+  assert.equal(model.root.id, 'ANS');
+  assert.deepEqual(model.roots.map((p) => p.id), ['ANS', 'C']);
+  assert.deepEqual(core.singleLine(model, model.root).map((p) => p.id), ['ANS', 'ANS.2', 'ANS.3']);
+  assert.deepEqual(['ANS.2', 'ANS.5', 'E'].map(core.publicCode), ['الجد-٢', 'الجد-٥', 'هـ']);
+  assert.equal(core.countDescendants(model, 'ANS'), 5);
+  // Letters form one series for sons of the line and for separate roots, and are never reused.
+  assert.deepEqual(['ANS', 'ANS.3', null].map((id) => core.nextChildId(data, id)), ['D', 'D', 'D']);
+  assert.equal(core.nextChildId(data, 'B'), 'B.2');
+  const fewer = core.removePerson(core.removePerson(data, 'C.1'), 'C');
+  assert.equal(core.addSon(fewer, 'ANS.3', { name: 'بدر' }).id, 'D');
+  assert.deepEqual(core.validateData(core.addSon(data, 'ANS.2', { name: 'بدر' }).data), []);
+  for (const [id, father] of [['ANS.2', null], ['ANS.4', 'ANS.2'], ['A', 'B'], ['B.1', 'A'], ['ANS.1', 'ANS'], ['ANS.2.1', 'ANS.2']]) {
+    const wrong = forest();
+    wrong.people = [...wrong.people.filter((p) => p.id !== id), person(id, 1, 'بدر', father)];
+    assert.ok(core.validateData(wrong).length, `${id} under ${father}`);
+  }
+  assert.deepEqual(JSON.parse(core.serialize(data)), data);
+});
+
+test('importing a list numbers the grandfathers, the branches and the separate roots', () => {
+  const text = 'سالم\n خالد\n  عمر\n   سعد\n   فهد (أبو زيد)\n    زيد\nماجد\n راشد';
+  const { rows, errors } = core.parseIndentedList(text);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(core.importRows(sampleData(20), rows, null), forest());
+  const line = core.importRows(sampleData(20), core.parseIndentedList('سالم\n خالد\n  عمر').rows, null);
+  assert.deepEqual(line.people.map((p) => p.id), ['ANS', 'A', 'A.1'], 'a line that never branches');
+});
+
+test('search takes a name with the names of his fathers, with or without a nickname', () => {
+  const index = core.buildSearchIndex(core.buildModel(forest()));
+  const find = (q) => core.search(index, q).map((p) => p.id);
+  assert.deepEqual(find('زيد فهد'), ['B.1']);
+  assert.deepEqual(find('زيد بن فهد بن عمر'), ['B.1']);
+  assert.deepEqual(find('زيد فهد ابو زيد عمر'), ['B.1']);
+  assert.deepEqual(find('راشد ماجد'), ['C.1']);
+  assert.deepEqual(find('راشد سالم'), []);
+  const many = people(person('ANS'), ...Array.from({ length: 90 }, (_, i) => person(`A.${i + 1}`, i + 1)), person('A'));
+  assert.equal(core.search(core.buildSearchIndex(core.buildModel(many)), 'أحمد').length, 92, 'every match is counted');
 });
 
 test('search ignores hamza forms, diacritics, taa marbuta and alef maqsura', () => {

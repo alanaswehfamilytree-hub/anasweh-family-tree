@@ -10,10 +10,36 @@ export async function settle(page) {
   await page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }));
 }
 
+export const isPhone = (page) => page.locator('#phone-nav').isVisible();
+
+// Opens the page on the tree. Phones start on the list, so there the tree is one tap further.
 export async function open(page, path = './') {
   await page.goto(path);
   await page.waitForSelector('body[data-ready]');
+  if (await isPhone(page)) await page.click('#b-map');
   await settle(page);
+}
+
+// Nothing sticks out of the screen, and no text leaves its plaque.
+export async function expectCleanList(page) {
+  const problems = await page.evaluate(() => {
+    const out = [];
+    const view = document.querySelector('#view');
+    if (view.scrollWidth > view.clientWidth || document.documentElement.scrollWidth > innerWidth) out.push('scrolls sideways');
+    for (const plate of view.querySelectorAll('.plate')) {
+      const box = plate.getBoundingClientRect();
+      if (box.left < 0 || box.right > innerWidth + 0.5) out.push(`plaque outside: ${plate.textContent}`);
+      const range = document.createRange();
+      range.selectNodeContents(plate);
+      for (const t of range.getClientRects()) if (t.width && (t.left < box.left + 4 || t.right > box.right - 4 || t.top < box.top || t.bottom > box.bottom)) out.push(`text leaves its plaque: ${plate.textContent}`);
+    }
+    for (const li of view.querySelectorAll('.sons li')) {
+      const [line, twig, b] = [getComputedStyle(li, '::before'), getComputedStyle(li, '::after'), li.getBoundingClientRect()];
+      if (b.right - parseFloat(line.right) > innerWidth || b.right - parseFloat(twig.right) > innerWidth) out.push('line outside the screen');
+    }
+    return out;
+  });
+  expect(problems).toEqual([]);
 }
 
 // Any Latin letter in visible text, labels, the title or meta tags, except the contact address.

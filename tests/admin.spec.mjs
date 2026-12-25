@@ -305,3 +305,34 @@ test('branches fold and unfold with their own button', async ({ page }) => {
   await settle(page);
   await expect(page.locator('#tree .node'), 'also while someone inside is selected').toHaveCount(before);
 });
+
+test('a line of grandfathers and separate branches: import, add and edit', async ({ page }, info) => {
+  const github = await login(page);
+  await page.click('#import');
+  await page.fill('#import-text', 'سالم\n  خالد\n    عمر\n      سعد\n      فهد (أبو زيد)\nماجد\n  راشد');
+  await page.click('#import-show');
+  await expect(page.locator('#import-summary')).toContainText('فروع منفصلة لا تتصل بالجد الأول: ١');
+  await page.waitForFunction(() => document.querySelector('#import-tree').dataset.moving !== 'yes');
+  await page.locator('#import-confirm').scrollIntoViewIfNeeded();
+  await shot(page, info, '32-admin-import-branches');
+  await page.click('#import-confirm');
+  await settle(page);
+  await pick(page, 'C');
+  await expect(page.locator('#order-field'), 'a separate root has no brothers').toBeHidden();
+  await page.fill('#f-job', 'تاجر');
+  await page.click('#save');
+  await expect(page.locator('#editor-errors')).toBeHidden();
+  await pick(page, 'ANS.3');
+  await expect(page.locator('#editor-title')).toContainText('عمر (الجد-٣)');
+  await page.click('#add-son');
+  await page.fill('#f-name', 'بدر');
+  await page.click('#save');
+  await settle(page);
+  await expect(page.locator('#editor-title')).toContainText('بدر (د)');
+  await shot(page, info, '33-admin-branches');
+  await publish(page);
+  await expect(page.locator('#status')).toContainText('تم النشر');
+  expect(github.data.people.map((p) => [p.id, p.fatherId, p.name])).toEqual([
+    ['ANS', null, 'سالم'], ['ANS.2', 'ANS', 'خالد'], ['ANS.3', 'ANS.2', 'عمر'], ['A', 'ANS.3', 'سعد'], ['B', 'ANS.3', 'فهد (أبو زيد)'],
+    ['C', null, 'ماجد'], ['C.1', 'C', 'راشد'], ['D', 'ANS.3', 'بدر']]);
+});

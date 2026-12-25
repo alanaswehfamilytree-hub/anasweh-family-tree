@@ -13,6 +13,7 @@
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/el-messiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/phone.css" media="(max-width: 760px), (max-height: 500px) and (any-pointer: coarse)">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -52,10 +53,29 @@
       </div>
     </section>
 
+    <div class="phone-only" id="view"></div>
+
     <div class="message" id="message" role="status"><p id="message-text">جارٍ تحميل الشجرة…</p><button type="button" id="retry" hidden>إعادة المحاولة</button></div>
     <noscript><div class="message"><p>يحتاج عرض الشجرة إلى تفعيل جافا سكريبت في المتصفح.</p></div></noscript>
     <p class="credit">صورة السلط: <a href="https://commons.wikimedia.org/wiki/File:Old_City_Of_Salt-Jad%27a_Stairs.jpg" rel="noopener noreferrer">فراهيد</a>، <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" rel="noopener noreferrer">رخصة المشاع الإبداعي</a></p>
   </main>
+
+  <nav class="phone-only" id="phone-nav" aria-label="التنقل في الشجرة">
+    <button type="button" id="b-find">بحث</button>
+    <button type="button" id="b-up">الأب</button>
+    <button type="button" id="b-home">الجد</button>
+    <button type="button" id="b-map">الشجرة كاملة</button>
+  </nav>
+  <button type="button" class="phone-only" id="to-list">رجوع إلى القائمة</button>
+
+  <section class="phone-only" id="find" role="dialog" aria-label="البحث عن اسم" hidden>
+    <div class="bar">
+      <input id="find-text" type="search" placeholder="اكتب الاسم، ثم اسم الأب" aria-label="ابحث عن اسم" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="find-results" aria-autocomplete="list">
+      <button type="button" id="find-close">إغلاق</button>
+    </div>
+    <p id="find-count" role="status"></p>
+    <ul id="find-results" role="listbox" aria-label="نتائج البحث"></ul>
+  </section>
 
   <dialog class="request-help" id="request-help" aria-labelledby="request-title">
     <h2 id="request-title">طلب إضافة أو تعديل</h2>
