@@ -106,7 +106,7 @@ async function start(token) {
     history = [];
     $('login').hidden = true;
     for (const id of ['workspace', 'logout', 'search-box']) $(id).hidden = false;
-    await document.fonts.load('600 20px "IBM Plex Sans Arabic"', 'العناسوة').catch(() => {});
+    await document.fonts.load('700 20px "El Messiri"', 'العناسوة').catch(() => {});
     refresh({ keepView: false });
     document.body.dataset.ready = 'yes';
   } catch (error) {

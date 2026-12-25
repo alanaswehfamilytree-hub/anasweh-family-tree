@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { sampleData } from './sample.mjs';
-import { card, expectArabicOnly, expectCleanTree, open, place, scale, settle, shot, toggle, touchPath } from './helpers.mjs';
+import { card, expectArabicOnly, expectCleanTree, expectReadable, open, place, scale, settle, shot, touchPath } from './helpers.mjs';
 
 const SITE = 'http://localhost:4173';
 
 test('loads: Arabic only, RTL, clean layout, no errors, nothing external', async ({ page }, info) => {
   const errors = [];
   const external = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('kaspersky-labs.com')) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   // Kaspersky antivirus on the test computer injects its own script into pages opened over http in Firefox.
   const local = (url) => url.startsWith(SITE) || url.startsWith('data:') || new URL(url).hostname.endsWith('.kaspersky-labs.com');
@@ -19,15 +19,21 @@ test('loads: Arabic only, RTL, clean layout, no errors, nothing external', async
   expect(await page.evaluate(() => [document.documentElement.dir, document.documentElement.lang])).toEqual(['rtl', 'ar']);
   await expect(page.locator('#sample')).toBeVisible();
   await expect(card(page, 'ANS')).toBeInViewport({ ratio: 1 });
-  expect(await scale(page)).toBeGreaterThan(0.7);
+  // Wide screens also open the grandsons, at a slightly smaller size.
+  await expectReadable(page, ['ANS', 'C'], page.viewportSize().width > 1500 ? 13 : 15);
+  if (page.viewportSize().width > 1500) {
+    const cut = await page.locator('#tree .card').evaluateAll((all) => all.filter((c) => { const b = c.getBoundingClientRect(); return b.left < 0 || b.right > innerWidth; }).length);
+    expect(cut, 'nobody is cut off at the edges').toBe(0);
+  }
   await expectArabicOnly(page);
   await expectCleanTree(page);
   const fonts = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replaceAll('"', '')));
-  expect(fonts).toContain('IBM Plex Sans Arabic');
+  expect(fonts).toEqual(expect.arrayContaining(['El Messiri']));
   const layout = await page.evaluate(() => {
     const box = (s) => document.querySelector(s).getBoundingClientRect();
+    const title = box('h1 img');
     const small = [...document.querySelectorAll('button, input')].filter((b) => b.offsetParent).filter((b) => b.getBoundingClientRect().height < 43 || b.getBoundingClientRect().width < 43).map((b) => b.id);
-    return { wide: document.documentElement.scrollWidth - innerWidth, small, title: box('h1 img').width, titleInside: box('h1 img').left >= 0 && box('h1 img').right <= innerWidth };
+    return { wide: document.documentElement.scrollWidth - innerWidth, small, title: title.width, titleInside: title.left >= 0 && title.right <= innerWidth };
   });
   expect(layout).toMatchObject({ wide: 0, small: [], titleInside: true });
   expect(layout.title).toBeGreaterThan(150);
@@ -66,7 +72,7 @@ test('zoom buttons, show all and fold', async ({ page }, info) => {
   await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
   await settle(page);
   await expect(page.locator('#person')).toBeVisible();
-  expect(await scale(page)).toBeGreaterThan(0.9);
+  await expectReadable(page, ['A']);
   await page.click('#close');
   await page.click('#reset');
   await settle(page);
@@ -89,16 +95,18 @@ test('search, person card, path highlight and details', async ({ page }, info) =
   await expect(page.locator('#person-photo')).toBeHidden();
   const id = await page.locator('#tree .node.selected').getAttribute('data-id');
   await expect(page.locator('#tree .node.on-path')).toHaveCount(id.split('.').length + 1);
-  expect(await page.locator('.link-path').getAttribute('d')).not.toBe('');
+  expect(await page.locator('.beam').getAttribute('d')).toMatch(/^M.+V/);
   // The chosen person must not be hidden behind the card or the buttons.
   const covered = await page.evaluate(() => {
     const s = document.querySelector('#tree .node.selected .card').getBoundingClientRect();
-    return ['#person', '.controls', '.site-header'].filter((sel) => {
+    return ['#person', '.controls', '.search', '.site-header'].filter((sel) => {
       const b = document.querySelector(sel).getBoundingClientRect();
       return Math.min(s.right, b.right) - Math.max(s.left, b.left) > 6 && Math.min(s.bottom, b.bottom) - Math.max(s.top, b.top) > 6;
     });
   });
   expect(covered).toEqual([]);
+  await expect(card(page, id)).toBeInViewport({ ratio: 1 });
+  await expectReadable(page, [id]);
   await expectArabicOnly(page);
   await shot(page, info, '05-card');
   await page.click('#close');
@@ -143,6 +151,10 @@ test('request button: email, copy buttons and privacy note', async ({ page, brow
   await expect(page.locator('.privacy')).toContainText('للتحقق فقط ثم تُحذف');
   await expectArabicOnly(page);
   await shot(page, info, '07-request');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#request-help')).toBeHidden();
+  await expect(page.locator('#person-name'), 'Escape closes the dialog only').toBeVisible();
+  await page.click('#request');
   // Without the clipboard interface the older copy method must still answer the person.
   if (browserName === 'chromium') {
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
@@ -151,28 +163,88 @@ test('request button: email, copy buttons and privacy note', async ({ page, brow
   }
 });
 
-test('branches fold and unfold, also from the keyboard', async ({ page }, info) => {
+test('choosing a person unfolds his sons only; choosing him again folds them', async ({ page }, info) => {
   await open(page);
-  await page.click('#reset');
+  await card(page, 'C').focus();
+  await page.keyboard.press('Enter');
   await settle(page);
-  const id = await page.evaluate(() => [...document.querySelectorAll('#tree .toggle[aria-expanded="false"]')].map((t) => t.parentElement).filter((g) => {
-    const b = g.querySelector('.badge').getBoundingClientRect();
-    return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.toggle');
-  })[0].dataset.id);
-  const before = await page.locator('#tree .node').count();
-  const badge = await toggle(page, id).textContent();
-  expect(badge).toMatch(/^\+[٠-٩]+$/);
-  const box = await toggle(page, id).locator('.badge').boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await settle(page);
-  await expect(toggle(page, id)).toHaveAttribute('aria-expanded', 'true');
-  expect(await page.locator('#tree .node').count()).toBeGreaterThan(before);
-  await expect(page.locator('#person')).toBeHidden();
+  await expect(card(page, 'C')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#person-name')).toHaveText('الابن التجريبي الثالث');
+  const sons = page.locator('#tree .node[data-id^="C."]');
+  const count = await sons.count();
+  expect(count).toBeGreaterThan(0);
+  await expect(page.locator('#tree .node')).toHaveCount(6 + count);
   await expectCleanTree(page);
   await shot(page, info, '08-unfolded');
   await page.keyboard.press('Enter');
   await settle(page);
-  await expect(page.locator('#tree .node')).toHaveCount(before);
+  await expect(card(page, 'C')).toHaveAttribute('aria-expanded', 'false');
+  await expect(sons).toHaveCount(0);
+  await expect(page.locator('#tree .node[data-id="C"] .badge')).toHaveText(/^[٠-٩]+$/);
+  // An ancestor in the panel leads to him.
+  await page.locator('#person-lineage button').last().click();
+  await settle(page);
+  await expect(page.locator('#person-name')).toHaveText('الجد التجريبي');
+});
+
+test('a father with many sons keeps names readable, and the rest are reached by dragging', async ({ page }, info) => {
+  const data = sampleData(30);
+  for (let i = 0; i < 12; i += 1) data.people.push({ id: `E.${50 + i}`, fatherId: 'E', name: 'محمد ضياء الدين عبد الحميد', order: 50 + i });
+  await page.route('**/data/family.json', (route) => route.fulfill({ json: data }));
+  await open(page);
+  await page.fill('#search', 'الابن التجريبي الخامس');
+  await page.keyboard.press('Enter');
+  await settle(page);
+  await expect(card(page, 'E')).toBeInViewport({ ratio: 1 });
+  await expectReadable(page, ['E', 'E.50', 'E.61']);
+  await shot(page, info, '14-many-sons');
+});
+
+test('opens straight on the tree: visible, still and ready to tap, with nothing over it', async ({ page }, info) => {
+  await page.goto('/');
+  await page.waitForSelector('body[data-ready]');
+  // No waiting here: everything must be in place in the first moment.
+  const first = await page.evaluate(() => {
+    const nodes = [...document.querySelectorAll('#tree .node')];
+    const covered = nodes.filter((n) => {
+      const b = n.querySelector('.edge').getBoundingClientRect();
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+      const stage = document.querySelector('#stage').getBoundingClientRect();
+      const inside = x > stage.left && x < stage.right && y > stage.top && y < stage.bottom - 24;
+      return inside && document.elementFromPoint(x, y)?.closest('.node') !== n;
+    }).map((n) => n.dataset.id);
+    return { count: nodes.length, faded: nodes.filter((n) => n.getAttribute('opacity') !== '1.000').length, covered, moving: document.querySelector('#tree').dataset.moving };
+  });
+  expect(first).toMatchObject({ faded: 0, covered: [], moving: 'no' });
+  expect(first.count).toBeGreaterThanOrEqual(6);
+  await expect(page.locator('#search')).toBeVisible();
+  await expect(page.locator('#zoom-in')).toBeEnabled();
+  await expect(page.locator('.gate, canvas:not(#sky)')).toHaveCount(0);
+  const before = await page.locator('#tree > g').getAttribute('transform');
+  await page.waitForTimeout(700);
+  expect(await page.locator('#tree > g').getAttribute('transform'), 'no opening movement').toBe(before);
+  const box = await card(page, 'ANS').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('#person-name')).toHaveText('الجد التجريبي');
+  await shot(page, info, '15-first-tap');
+});
+
+test('reduced motion: no movement', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.waitForSelector('body[data-ready]');
+  await page.fill('#search', 'مصطفى');
+  await page.keyboard.press('Enter');
+  expect(await page.locator('#tree').getAttribute('data-moving'), 'the view changes at once').toBe('no');
+  await expect(page.locator('.beam')).toBeHidden();
+  const still = await page.evaluate(async () => {
+    const look = () => [document.querySelector('.star g').getAttribute('transform'), document.querySelector('#tree > g').getAttribute('transform'), document.querySelector('#sky').toDataURL()].join();
+    await new Promise((r) => { setTimeout(r, 300); });
+    const before = look();
+    await new Promise((r) => { setTimeout(r, 500); });
+    return before === look() && getComputedStyle(document.querySelector('.photo')).animationName === 'none';
+  });
+  expect(still).toBe(true);
 });
 
 test('dragging, wheel and pinch', async ({ page, browserName, hasTouch, isMobile }, info) => {
@@ -232,7 +304,7 @@ test('1000 people stay fast and readable', async ({ page }, info) => {
   const data = sampleData(1000);
   data.people[2].photo = 'photos/test-1.jpg';
   await page.route('**/data/family.json', (route) => route.fulfill({ json: data }));
-  await page.route('**/photos/test-1.jpg', (route) => route.fulfill({ path: 'img/salt-1000.jpg' }));
+  await page.route('**/photos/test-1.jpg', (route) => route.fulfill({ path: 'img/salt-real.jpg' }));
   await open(page);
   const ms = await page.evaluate(() => {
     const t = performance.now();
@@ -251,5 +323,8 @@ test('1000 people stay fast and readable', async ({ page }, info) => {
   await settle(page);
   await expect(page.locator('#person-photo')).toBeVisible();
   await expect(card(page, 'B')).toBeInViewport({ ratio: 1 });
+  await expectReadable(page, ['B']);
+  const drawn = await page.locator('#tree .node').evaluateAll((all) => all.filter((n) => n.style.display !== 'none').length);
+  expect(drawn, 'people outside the screen are not drawn').toBeLessThan(60);
   await shot(page, info, '13-thousand-photo');
 });

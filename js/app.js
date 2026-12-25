@@ -1,41 +1,56 @@
-import { buildModel, validateData, publicCode, lineage, toArabicDigits, requestMailto, requestText, CONTACT_EMAIL } from './core.js';
+import { buildModel, validateData, publicCode, pathToRoot, toArabicDigits, requestMailto, requestText, CONTACT_EMAIL } from './core.js';
 import { TreeView } from './tree.js';
 import { attachSearch } from './search.js';
+import { startSky } from './sky.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
 const card = $('person');
-const controls = document.querySelector('.controls');
+const tools = $('tools');
+const help = $('request-help');
 
 let model = null;
 let current = null;
 
-// How much of the stage the card and the buttons cover on each side.
+// How much of the stage the panel, the search box and the buttons cover on each side.
 function insets(whole) {
   const area = stage.getBoundingClientRect();
   const covered = { top: 0, right: 0, bottom: 0, left: 0 };
-  const buttons = controls.getBoundingClientRect();
-  if (buttons.width > area.width * 0.8) covered.top = buttons.bottom - area.top + 6;
-  if (!card.hidden) {
-    const box = card.getBoundingClientRect();
-    if (box.width > area.width * 0.8) covered.bottom = area.bottom - box.top;
-    else {
-      covered.left = box.right - area.left;
-      covered.right = area.right - buttons.left;
-    }
-  } else if (!covered.top && (whole || area.height < 420)) covered.right = area.right - buttons.left;
+  const row = tools.getBoundingClientRect();
+  const rowBottom = Math.max(0, row.bottom - area.top);
+  const sideways = matchMedia('(min-width: 480px) and (max-height: 500px)').matches;
+  if (sideways) {
+    // Phones held sideways: buttons on the right, the panel on the left.
+    covered.right = row.width + 16;
+    if (current) covered.left = card.offsetWidth;
+    return covered;
+  }
+  // On wide screens the tree passes between the search box and the buttons.
+  covered.top = whole || area.width < 760 ? rowBottom + 8 : 26;
+  covered.bottom = current ? card.offsetHeight + 12 : 28;
   return covered;
 }
 
-const tree = new TreeView($('tree'), { onSelect: openCard, getInsets: insets });
+const tree = new TreeView($('tree'), { onSelect: openCard, getInsets: insets, accordion: true });
 const finder = attachSearch($('search'), $('results'), (id) => tree.select(id));
+startSky($('sky'), () => (tree.view.x - stage.clientWidth / 2) * 0.03);
 
 function openCard(id) {
   const person = model.byId.get(id);
   current = id;
   $('person-name').textContent = person.name;
   $('person-code').textContent = publicCode(id);
-  $('person-lineage').textContent = lineage(model, id);
+  // «بن» between the names; every ancestor is a button that leads to him.
+  $('person-lineage').replaceChildren(...pathToRoot(model, id).slice(1).flatMap((ancestor) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = ancestor.name;
+    button.addEventListener('click', () => tree.select(ancestor.id));
+    return ['بن ', button, ' '];
+  }));
+  const sons = model.children.get(id).length;
+  $('person-sons').hidden = !sons;
+  $('person-sons').textContent = `عدد الأبناء: ${toArabicDigits(sons)}`;
   const photo = $('person-photo');
   photo.hidden = !person.photo;
   if (person.photo) {
@@ -48,29 +63,31 @@ function openCard(id) {
     ['العمل', person.job],
     ['نبذة', person.bio],
   ].filter(([, value]) => value);
-  $('person-details').replaceChildren(...details.flatMap(([label, value]) => {
+  $('person-details').replaceChildren(...details.map(([label, value]) => {
+    const row = document.createElement('div');
     const dt = document.createElement('dt');
     const dd = document.createElement('dd');
     dt.textContent = label;
     dd.textContent = value;
-    return [dt, dd];
+    row.append(dt, dd);
+    return row;
   }));
   $('request').href = requestMailto(model, id);
-  $('request-help').hidden = true;
-  card.hidden = false;
-  stage.classList.add('has-card');
+  $('person-details').hidden = !details.length;
+  document.body.classList.add('has-card');
   card.querySelector('.person-scroll').scrollTop = 0;
 }
 
 function closeCard() {
-  card.hidden = true;
-  stage.classList.remove('has-card');
+  document.body.classList.remove('has-card');
   current = null;
   tree.clearSelection();
 }
 
 let toastTimer;
 function toast(text) {
+  // An open dialog covers the page, so the note moves inside it.
+  (help.open ? help : document.body).append($('toast'));
   $('toast').textContent = text;
   $('toast').hidden = false;
   clearTimeout(toastTimer);
@@ -87,7 +104,7 @@ async function copy(text, done) {
   area.value = text;
   area.setAttribute('readonly', '');
   area.className = 'offscreen';
-  card.append(area);
+  help.append(area);
   area.select();
   area.setSelectionRange(0, text.length);
   let ok = false;
@@ -102,13 +119,14 @@ $('show-all').addEventListener('click', () => { closeCard(); tree.showAll(); toa
 $('reset').addEventListener('click', () => { closeCard(); tree.resetView(); });
 $('close').addEventListener('click', closeCard);
 $('request').addEventListener('click', () => {
-  $('request-help').hidden = false;
-  requestAnimationFrame(() => $('request-help').scrollIntoView({ block: 'start' }));
+  if (!help.open) help.showModal();
 });
+$('request-close').addEventListener('click', () => help.close());
+help.addEventListener('click', (e) => { if (e.target === help) help.close(); });
 $('email').textContent = CONTACT_EMAIL;
 $('copy-email').addEventListener('click', () => copy(CONTACT_EMAIL, 'تم نسخ العنوان'));
 $('copy-text').addEventListener('click', () => copy(requestText(model, current), 'تم نسخ نص الطلب'));
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !card.hidden) closeCard(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && current && !help.open) closeCard(); });
 
 async function load() {
   $('message').hidden = false;
@@ -119,13 +137,13 @@ async function load() {
     if (!response.ok) throw new Error('load');
     const data = await response.json();
     if (validateData(data).length) throw new Error('data');
+    $('sample').hidden = !data.sample;
     // Names are measured before drawing, so wait briefly for the fonts.
     await Promise.race([
-      Promise.all(['400', '600'].map((w) => document.fonts.load(`${w} 20px "IBM Plex Sans Arabic"`, 'العناسوة'))).catch(() => {}),
+      Promise.all(['500', '700'].map((w) => document.fonts.load(`${w} 20px "El Messiri"`, 'العناسوة'))).catch(() => {}),
       new Promise((resolve) => { setTimeout(resolve, 4000); }),
     ]);
     model = buildModel(data);
-    $('sample').hidden = !data.sample;
     finder.setModel(model);
     tree.setModel(model);
     $('message').hidden = true;

@@ -4,3 +4,4 @@ playwright-report/
 tests/screenshots/
 *.pdf
 .env*
+design/

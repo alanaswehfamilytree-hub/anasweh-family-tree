@@ -187,7 +187,7 @@ test('photos are shrunk, lose their EXIF data, and can be removed', async ({ pag
   const github = await login(page);
   await pick(page, 'B');
   // A real JPEG with an EXIF block that contains a marker standing in for GPS data.
-  const jpeg = readFileSync('img/salt-1920.jpg');
+  const jpeg = readFileSync('img/salt-real.jpg');
   const payload = Buffer.from('Exif\0\0SECRET-GPS-LOCATION');
   const marker = Buffer.from([0xff, 0xe1, 0, payload.length + 2]);
   const buffer = Buffer.concat([jpeg.subarray(0, 2), marker, payload, jpeg.subarray(2)]);
@@ -286,4 +286,22 @@ test('bulk import, backup and restore', async ({ page }, info) => {
   await expect(page.locator('#tree .node[data-id="B.1"]')).toHaveCount(0);
   await page.click('#undo');
   await expect(page.locator('#undo')).toBeEnabled();
+});
+
+test('branches fold and unfold with their own button', async ({ page }) => {
+  await login(page);
+  const button = page.locator('#tree .node[data-id="C"] .toggle');
+  if (await button.getAttribute('aria-expanded') === 'true') { await button.dispatchEvent('click'); await settle(page); }
+  const before = await page.locator('#tree .node').count();
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await settle(page);
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  expect(await page.locator('#tree .node').count()).toBeGreaterThan(before);
+  await page.locator('#tree .node[data-id="C.1"] .card').dispatchEvent('click');
+  await settle(page);
+  await page.waitForTimeout(800);
+  await button.dispatchEvent('click');
+  await settle(page);
+  await expect(page.locator('#tree .node'), 'also while someone inside is selected').toHaveCount(before);
 });

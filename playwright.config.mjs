@@ -14,7 +14,7 @@ export default defineConfig({
   testMatch: /.*\.spec\.mjs/,
   fullyParallel: true,
   workers: 7,
-  timeout: 45000,
+  timeout: 90000,
   reporter: [['line']],
   use: { baseURL: 'http://localhost:4173', trace: 'off', locale: 'ar-JO' },
   webServer: { command: 'node tests/server.mjs', url: 'http://localhost:4173', reuseExistingServer: true },

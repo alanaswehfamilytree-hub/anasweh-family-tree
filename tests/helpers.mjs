@@ -41,13 +41,13 @@ export async function expectCleanTree(page) {
       if (g.style.display === 'none') continue;
       for (const t of g.querySelectorAll('.name')) {
         const w = t.getComputedTextLength();
-        if (w > 162) out.push(`${g.dataset.id}: name is ${Math.round(w)} wide`);
+        if (w > (g.dataset.id === 'ANS' ? 252 : 167)) out.push(`${g.dataset.id}: name is ${Math.round(w)} wide`);
         if (Number(t.getAttribute('font-size')) < 13) out.push(`${g.dataset.id}: name is too small`);
       }
     }
     for (const row of rows.values()) {
       row.sort((a, b) => a.x - b.x);
-      row.forEach((n, i) => { if (i && n.x - row[i - 1].x < 190) out.push(`${n.id} overlaps ${row[i - 1].id}`); });
+      row.forEach((n, i) => { if (i && n.x - row[i - 1].x < 214) out.push(`${n.id} overlaps ${row[i - 1].id}`); });
     }
     return out;
   });
@@ -60,8 +60,16 @@ export async function expectCleanTree(page) {
   expect(order.every((x, i) => i === 0 || x < order[i - 1]), 'eldest on the right').toBe(true);
 }
 
+// The names of these people are at least 15 pixels high on screen.
+export async function expectReadable(page, ids, least = 15) {
+  const sizes = await page.evaluate((list) => {
+    const k = Number(document.querySelector('#tree').dataset.scale);
+    return list.map((id) => Number(document.querySelector(`#tree .node[data-id="${id}"] .name`).getAttribute('font-size')) * k);
+  }, ids);
+  for (const size of sizes) expect(size).toBeGreaterThanOrEqual(least);
+}
+
 export const card = (page, id) => page.locator(`#tree .node[data-id="${id}"] .card`);
-export const toggle = (page, id) => page.locator(`#tree .node[data-id="${id}"] .toggle`);
 export const scale = (page) => page.locator('#tree').evaluate((e) => Number(e.dataset.scale));
 export const place = (page) => page.locator('#tree > g').evaluate((g) => g.getAttribute('transform').match(/-?[\d.]+/g).slice(0, 2).map(Number));
 

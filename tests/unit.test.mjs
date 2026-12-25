@@ -8,7 +8,7 @@ import { sampleData } from './sample.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const TEXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.md', '.txt', '.yml', '']);
-const SKIP = new Set(['node_modules', '.git', 'screenshots', 'test-results', 'playwright-report']);
+const SKIP = new Set(['node_modules', '.git', 'screenshots', 'test-results', 'playwright-report', 'design']);
 function textFiles(dir = root) {
   return readdirSync(dir).flatMap((name) => {
     if (SKIP.has(name)) return [];
