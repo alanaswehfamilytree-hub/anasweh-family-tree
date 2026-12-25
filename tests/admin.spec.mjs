@@ -81,7 +81,7 @@ class FakeGitHub {
 async function login(page, data = sampleData(150)) {
   const github = new FakeGitHub(data);
   await github.attach(page);
-  await page.goto('/admin/');
+  await page.goto('./admin/');
   await page.fill('#token', TOKEN);
   await page.click('#login-button');
   await page.waitForSelector('body[data-ready]');
@@ -105,7 +105,7 @@ async function publish(page) {
 test('login: rejects wrong tokens, keeps the right one in this tab only, logs out', async ({ page }, info) => {
   const github = new FakeGitHub(sampleData(30));
   await github.attach(page);
-  await page.goto('/admin/');
+  await page.goto('./admin/');
   await shot(page, info, '20-admin-login');
   await page.fill('#token', 'ghp_classic_token');
   await page.click('#login-button');

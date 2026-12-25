@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -54,6 +55,12 @@ test('the public pages contain no English text and no third-party resources', ()
     assert.match(html, /default-src 'none'/);
     assert.doesNotMatch(html, /admin/i, `${name} must not mention the admin page`);
   }
+});
+
+test('the 404 page allows exactly its own small script', () => {
+  const html = readFileSync(join(root, '404.html'), 'utf8');
+  const [, code] = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(html.includes(`script-src 'sha256-${createHash('sha256').update(code).digest('base64')}'`));
 });
 
 test('data is always rendered as text, and nothing unsafe is used', () => {

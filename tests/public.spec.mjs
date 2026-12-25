@@ -2,15 +2,13 @@ import { test, expect } from '@playwright/test';
 import { sampleData } from './sample.mjs';
 import { card, expectArabicOnly, expectCleanTree, expectReadable, open, place, scale, settle, shot, touchPath } from './helpers.mjs';
 
-const SITE = 'http://localhost:4173';
-
-test('loads: Arabic only, RTL, clean layout, no errors, nothing external', async ({ page }, info) => {
+test('loads: Arabic only, RTL, clean layout, no errors, nothing external', async ({ page, baseURL }, info) => {
   const errors = [];
   const external = [];
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('kaspersky-labs.com')) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   // Kaspersky antivirus on the test computer injects its own script into pages opened over http in Firefox.
-  const local = (url) => url.startsWith(SITE) || url.startsWith('data:') || new URL(url).hostname.endsWith('.kaspersky-labs.com');
+  const local = (url) => url.startsWith(baseURL) || url.startsWith('data:') || new URL(url).hostname.endsWith('.kaspersky-labs.com');
   page.on('request', (r) => { if (!local(r.url())) external.push(r.url()); });
   await open(page);
   expect(errors).toEqual([]);
@@ -201,7 +199,7 @@ test('a father with many sons keeps names readable, and the rest are reached by 
 });
 
 test('opens straight on the tree: visible, still and ready to tap, with nothing over it', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('./');
   await page.waitForSelector('body[data-ready]');
   // No waiting here: everything must be in place in the first moment.
   const first = await page.evaluate(() => {
@@ -231,7 +229,7 @@ test('opens straight on the tree: visible, still and ready to tap, with nothing 
 
 test('reduced motion: no movement', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
+  await page.goto('./');
   await page.waitForSelector('body[data-ready]');
   await page.fill('#search', 'مصطفى');
   await page.keyboard.press('Enter');
@@ -283,21 +281,39 @@ test('dragging, wheel and pinch', async ({ page, browserName, hasTouch, isMobile
   }
 });
 
-test('error message, retry and the 404 page', async ({ page }, info) => {
+test('error message, retry and the 404 page', async ({ page, baseURL }, info) => {
   let fail = true;
   await page.route('**/data/family.json', (route) => (fail ? route.fulfill({ status: 500 }) : route.continue()));
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.locator('#message')).toContainText('تعذّر تحميل الشجرة');
   await expectArabicOnly(page);
   await shot(page, info, '10-error');
   fail = false;
   await page.click('#retry');
   await expect(page.locator('body[data-ready]')).toBeVisible();
-  const response = await page.goto('/missing-page/x');
+  const response = await page.goto('./missing-page/x');
   expect(response.status()).toBe(404);
   await expect(page.locator('.message')).toContainText('الصفحة غير موجودة');
   await expectArabicOnly(page);
+  // Styled, with its title and picture, although the address is two folders deep.
+  await expect.poll(() => page.evaluate(() => [document.querySelector('h1 img').naturalWidth > 0, getComputedStyle(document.querySelector('.stage')).position !== 'static' || getComputedStyle(document.body).margin === '0px'])).toEqual([true, true]);
   await shot(page, info, '11-not-found');
+  await page.click('.message a');
+  await expect(page).toHaveURL(baseURL);
+  await expect(page.locator('body[data-ready]')).toBeVisible();
+});
+
+test('the admin page opens on the sign-in form only, with no errors and nothing external', async ({ page, baseURL }, info) => {
+  const problems = [];
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('kaspersky-labs.com')) problems.push(m.text()); });
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('request', (r) => { if (!r.url().startsWith(baseURL) && !new URL(r.url()).hostname.endsWith('.kaspersky-labs.com')) problems.push(r.url()); });
+  await page.goto('./admin/');
+  await expect(page.locator('#login-button')).toBeVisible();
+  await expect(page.locator('#workspace')).toBeHidden();
+  await page.evaluate(() => document.fonts.ready);
+  expect(problems).toEqual([]);
+  await shot(page, info, '13-admin-sign-in');
 });
 
 test('1000 people stay fast and readable', async ({ page }, info) => {

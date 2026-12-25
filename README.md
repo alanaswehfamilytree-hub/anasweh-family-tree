@@ -2,7 +2,7 @@
 
 # شجرة عائلة عشيرة العناسوة
 
-موقع عربي ثابت يعمل على GitHub Pages، دون خادم ودون متتبعات. العنوان: `https://familytree.anasweh.com`
+موقع عربي ثابت يعمل على GitHub Pages، دون خادم ودون متتبعات. العنوان الحالي: https://alanaswehfamilytree-hub.github.io/anasweh-family-tree/
 
 البيانات الحالية **بيانات تجريبية** وليست أسماء حقيقية.
 
@@ -92,13 +92,16 @@ npm.cmd start
 
 ## إعداد النطاق (GoDaddy)
 
-أضف سجلًا واحدًا فقط، ولا تغيّر أي سجل آخر:
+لربط الموقع بالعنوان `familytree.anasweh.com` اتبع هذا الترتيب:
+
+1. في الـ repo افتح Settings ثم Pages، واكتب `familytree.anasweh.com` في خانة Custom domain، ثم Save. يضيف GitHub ملف `CNAME` وحده. من هذه اللحظة يتوقف عنوان github.io حتى يعمل السجل.
+2. في GoDaddy أضف السجل التالي فقط، ولا تغيّر أي سجل آخر:
 
 | Type | Name | Value | TTL |
 | --- | --- | --- | --- |
 | CNAME | `familytree` | `alanaswehfamilytree-hub.github.io` | 1 Hour |
 
-بعد أن يعمل السجل، فعّل **Enforce HTTPS** من Settings ثم Pages في الـ repo.
+3. بعد أن يعمل السجل وتصدر الشهادة، فعّل **Enforce HTTPS** من صفحة Pages نفسها.
 
 ## الاختبارات
 

@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const port = Number(process.env.PORT || 4173);
+// For example /anasweh-family-tree, to try the site inside a folder as on github.io.
+const folder = process.env.SITE_FOLDER || '';
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -21,8 +23,10 @@ const allowed = /^(index\.html|404\.html|(admin|css|js|img|fonts|data|photos)[\\
 createServer(async (request, response) => {
   let path = '';
   try { path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); } catch { /* answered with 404 */ }
+  if (!path.startsWith(`${folder}/`)) path = '/outside';
+  else path = path.slice(folder.length);
   if (path === '/admin') {
-    response.writeHead(301, { location: '/admin/' }).end();
+    response.writeHead(301, { location: `${folder}/admin/` }).end();
     return;
   }
   if (path.endsWith('/')) path += 'index.html';
@@ -34,4 +38,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404, { 'content-type': types['.html'] }).end(await readFile(join(root, '404.html')));
   }
-}).listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}`));
+}).listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}${folder}/`));

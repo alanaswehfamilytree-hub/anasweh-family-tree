@@ -10,7 +10,7 @@ export async function settle(page) {
   await page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }));
 }
 
-export async function open(page, path = '/') {
+export async function open(page, path = './') {
   await page.goto(path);
   await page.waitForSelector('body[data-ready]');
   await settle(page);
@@ -53,7 +53,7 @@ export async function expectCleanTree(page) {
   });
   expect(problems).toEqual([]);
   const order = await page.evaluate(async () => {
-    const { people } = await (await fetch('/data/family.json')).json();
+    const { people } = await (await fetch(`${location.pathname.replace(/admin\/$/, '')}data/family.json`)).json();
     const at = (id) => Number(document.querySelector(`#tree .node[data-id="${id}"]`)?.getAttribute('transform').match(/-?[\d.]+/)[0]);
     return people.filter((p) => p.fatherId === 'ANS').sort((a, b) => a.order - b.order).map((p) => at(p.id));
   });
