@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#12483a">
+  <title>إدارة شجرة عشيرة العناسوة</title>
+  <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="../css/admin.css">
+  <script type="module" src="../js/admin.js"></script>
+</head>
+<body class="admin">
+  <header class="site-header">
+    <h1 class="admin-title">إدارة شجرة عشيرة العناسوة</h1>
+    <div class="search" role="search" id="search-box" hidden>
+      <input id="search" type="search" placeholder="ابحث عن اسم أو رمز" aria-label="ابحث عن اسم أو رمز" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
+      <ul id="results" role="listbox" aria-label="نتائج البحث" hidden></ul>
+    </div>
+    <button type="button" class="plain" id="logout" hidden>تسجيل الخروج</button>
+  </header>
+
+  <main class="login" id="login">
+    <form id="login-form" class="box">
+      <h2>تسجيل الدخول</h2>
+      <p>الصق <bdi>GitHub fine-grained Personal Access Token</bdi> محصورًا بهذا الـ repo فقط، بصلاحية <bdi>Contents: Read and write</bdi>.</p>
+      <label for="token">الـ Token</label>
+      <input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" required>
+      <p class="error" id="login-error" role="alert" hidden></p>
+      <button type="submit" class="primary" id="login-button">دخول</button>
+      <p class="hint">يبقى الـ Token في هذا التبويب فقط (sessionStorage) ويُمحى عند تسجيل الخروج أو إغلاق التبويب. لا تلصقه في أي مكان آخر ولا ترسله لأحد.</p>
+    </form>
+  </main>
+
+  <div class="workspace" id="workspace" hidden>
+    <div class="toolbar">
+      <button type="button" class="primary" id="publish">معاينة ونشر</button>
+      <button type="button" id="undo" disabled>تراجع</button>
+      <button type="button" id="import">استيراد قائمة</button>
+      <button type="button" id="backup">تنزيل نسخة احتياطية</button>
+      <button type="button" id="restore">استعادة نسخة</button>
+      <input type="file" id="restore-file" accept="application/json,.json" hidden>
+      <p class="status" id="status" role="status"></p>
+    </div>
+    <div class="split">
+      <div class="stage" id="stage">
+        <div class="star" aria-hidden="true"></div>
+        <svg id="tree" class="tree" role="group" aria-label="شجرة العائلة"></svg>
+        <p class="sample" id="sample" hidden>بيانات تجريبية</p>
+        <div class="controls" role="group" aria-label="التحكم في عرض الشجرة">
+          <button type="button" id="zoom-in">تكبير</button>
+          <button type="button" id="zoom-out">تصغير</button>
+          <button type="button" id="show-all">عرض الكل</button>
+          <button type="button" id="reset">طيّ الفروع</button>
+        </div>
+      </div>
+      <section class="panel" id="panel" aria-label="بيانات الشخص">
+        <p id="panel-empty">اضغط على أي اسم في الشجرة لتعديله أو لإضافة ابن له.</p>
+        <form id="editor" hidden novalidate>
+          <h2 id="editor-title"></h2>
+          <p class="hint" id="editor-lineage"></p>
+          <div class="row" id="person-actions">
+            <button type="button" class="primary" id="add-son">إضافة ابن</button>
+            <button type="button" class="danger" id="delete">حذف</button>
+          </div>
+          <label for="f-name">الاسم</label>
+          <input id="f-name" maxlength="60" autocomplete="off">
+          <div id="order-field">
+            <label for="f-order">الترتيب بين إخوته (١ = الأكبر)</label>
+            <input id="f-order" type="number" min="1" inputmode="numeric">
+          </div>
+          <div class="two">
+            <div><label for="f-birth">سنة الميلاد</label><input id="f-birth" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+            <div><label for="f-death">سنة الوفاة</label><input id="f-death" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+          </div>
+          <label for="f-job">العمل</label>
+          <input id="f-job" maxlength="80" autocomplete="off">
+          <label for="f-bio">نبذة قصيرة</label>
+          <textarea id="f-bio" rows="3" maxlength="400"></textarea>
+          <fieldset id="photo-field">
+            <legend>الصورة الشخصية (اختيارية، للبالغين فقط)</legend>
+            <img id="photo-preview" alt="الصورة الشخصية الحالية" hidden>
+            <label class="check"><input type="checkbox" id="photo-consent"> أؤكد أن صاحب الصورة بالغ، وأن الطلب منه أو من والده أو ابنه</label>
+            <label for="photo-file">اختيار صورة</label>
+            <input type="file" id="photo-file" accept="image/*" disabled>
+            <button type="button" id="photo-remove" hidden>إزالة الصورة</button>
+          </fieldset>
+          <ul class="error" id="editor-errors" role="alert" hidden></ul>
+          <div class="row">
+            <button type="submit" class="primary" id="save">حفظ في المسودة</button>
+            <button type="button" id="cancel">إلغاء</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <h2 id="import-title">استيراد قائمة أسماء</h2>
+    <p>اكتب كل اسم في سطر، وضع قبل الابن مسافات (أو Tab) أكثر من أبيه. الإخوة بالترتيب من الأكبر إلى الأصغر.</p>
+    <fieldset>
+      <legend>مكان الإضافة</legend>
+      <label class="check"><input type="radio" name="import-mode" value="replace" id="import-replace"> شجرة جديدة كاملة بدل البيانات التجريبية</label>
+      <label class="check"><input type="radio" name="import-mode" value="append" id="import-append"> <span>أبناء تحت: <strong id="import-father"></strong></span></label>
+    </fieldset>
+    <label for="import-text">القائمة</label>
+    <textarea id="import-text" rows="9" spellcheck="false" placeholder="الجد&#10;    الابن الأول&#10;        الحفيد&#10;    الابن الثاني"></textarea>
+    <ul class="error" id="import-errors" role="alert" hidden></ul>
+    <div id="import-preview" hidden>
+      <p id="import-summary"></p>
+      <div class="mini"><svg id="import-tree" class="tree" role="group" aria-label="معاينة الشجرة"></svg></div>
+    </div>
+    <div class="row">
+      <button type="button" id="import-show">معاينة الشجرة</button>
+      <button type="button" class="primary" id="import-confirm" disabled>تأكيد الاستيراد</button>
+      <button type="button" data-close>إلغاء</button>
+    </div>
+  </dialog>
+
+  <dialog id="publish-dialog" aria-labelledby="publish-title">
+    <h2 id="publish-title">معاينة التغييرات قبل النشر</h2>
+    <div id="changes"></div>
+    <p class="hint">يُنشر كل هذا في commit واحد. تاريخ الـ repo عام ودائم، فراجع الأسماء جيدًا.</p>
+    <p class="error" id="publish-error" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="primary" id="publish-confirm">نشر الآن</button>
+      <button type="button" data-close>رجوع</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-text">
+    <p id="confirm-text"></p>
+    <div class="row">
+      <button type="button" class="danger" id="confirm-yes"></button>
+      <button type="button" id="confirm-no">إلغاء</button>
+    </div>
+  </dialog>
+</body>
+</html>

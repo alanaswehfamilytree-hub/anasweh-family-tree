@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>شجرة عائلة عشيرة العناسوة</title>
+  <meta name="description" content="شجرة عائلة عشيرة العناسوة: تصفّح الأسماء والأنساب وابحث عن أي شخص في العشيرة.">
+  <meta property="og:title" content="شجرة عائلة عشيرة العناسوة">
+  <meta property="og:description" content="تصفّح الأسماء والأنساب وابحث عن أي شخص في العشيرة.">
+  <meta name="theme-color" content="#12483a">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <h1><img src="img/title.svg" alt="شجرة عائلة عشيرة العناسوة"></h1>
+    <div class="search" role="search">
+      <input id="search" type="search" placeholder="ابحث عن اسم" aria-label="ابحث عن اسم" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
+      <ul id="results" role="listbox" aria-label="نتائج البحث" hidden></ul>
+    </div>
+  </header>
+  <div class="band" aria-hidden="true"></div>
+
+  <main class="stage" id="stage">
+    <div class="photo" aria-hidden="true"></div>
+    <div class="star" aria-hidden="true"></div>
+    <svg id="tree" class="tree" role="group" aria-label="شجرة العائلة"></svg>
+
+    <p class="sample" id="sample" hidden>بيانات تجريبية</p>
+
+    <div class="controls" role="group" aria-label="التحكم في عرض الشجرة">
+      <button type="button" id="zoom-in" aria-label="تكبير"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>تكبير</span></button>
+      <button type="button" id="zoom-out" aria-label="تصغير"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg><span>تصغير</span></button>
+      <button type="button" id="show-all" aria-label="عرض الكل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>عرض الكل</span></button>
+      <button type="button" id="reset" aria-label="طيّ الفروع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v7M8 7l4 4 4-4M12 21v-7M8 17l4-4 4 4"/></svg><span>طيّ الفروع</span></button>
+    </div>
+
+    <aside class="person" id="person" aria-labelledby="person-name" hidden>
+      <button type="button" class="close" id="close" aria-label="إغلاق البطاقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+      <div class="person-scroll">
+        <div class="person-head">
+          <img id="person-photo" alt="" hidden>
+          <div>
+            <h2 id="person-name"></h2>
+            <p class="person-code">الرمز: <bdi id="person-code"></bdi></p>
+          </div>
+        </div>
+        <p class="lineage" id="person-lineage"></p>
+        <dl id="person-details"></dl>
+        <a class="request" id="request">طلب إضافة أو تعديل</a>
+        <section class="request-help" id="request-help" aria-label="إرسال الطلب" hidden>
+          <p>إذا لم يفتح تطبيق البريد، انسخ العنوان ونص الطلب ثم أرسلهما من بريدك:</p>
+          <p class="email"><bdi id="email"></bdi></p>
+          <div class="copy">
+            <button type="button" id="copy-email">نسخ العنوان</button>
+            <button type="button" id="copy-text">نسخ نص الطلب</button>
+          </div>
+          <p class="privacy">الخصوصية: تُستخدم الوثائق للتحقق فقط ثم تُحذف. الصورة الشخصية اختيارية وللبالغين فقط، ويطلبها الشخص نفسه أو والده أو ابنه.</p>
+        </section>
+      </div>
+    </aside>
+
+    <div class="message" id="message" role="status"><p id="message-text">جارٍ تحميل الشجرة…</p><button type="button" id="retry" hidden>إعادة المحاولة</button></div>
+    <p class="toast" id="toast" role="status" hidden></p>
+    <noscript><div class="message"><p>يحتاج عرض الشجرة إلى تفعيل جافا سكريبت في المتصفح.</p></div></noscript>
+    <p class="credit">صورة مدينة السلط: <a href="https://commons.wikimedia.org/wiki/File:Old_City_Of_Salt-Jad%27a_Stairs.jpg" rel="noopener noreferrer">فراهيد</a>، <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ar" rel="noopener noreferrer">رخصة المشاع الإبداعي</a></p>
+  </main>
+</body>
+</html>
