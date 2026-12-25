@@ -333,7 +333,7 @@ $('import-show').addEventListener('click', () => {
   importTree ||= new TreeView($('import-tree'));
   importTree.setModel(buildModel(importResult.data));
   if (replace) importTree.showAll();
-  else importTree.select(importResult.focus);
+  else importTree.selectWithSons(importResult.focus);
   $('import-confirm').disabled = false;
 });
 
@@ -342,7 +342,7 @@ $('import-confirm').addEventListener('click', () => {
   $('import-dialog').close();
   closeEditor();
   change(data, { keepView: focus !== ROOT_ID });
-  tree.select(focus);
+  tree.selectWithSons(focus);
 });
 
 /* ---------- backup ---------- */

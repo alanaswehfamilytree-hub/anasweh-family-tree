@@ -235,6 +235,15 @@ export class TreeView {
     this.focusOn(id);
   }
 
+  // Selects a person with his sons unfolded, for example to show sons that were just imported.
+  selectWithSons(id) {
+    if (!this.open.has(id) && this.model.children.get(id)?.length) {
+      this.open.add(id);
+      this.render();
+    }
+    this.select(id);
+  }
+
   clearSelection() {
     this.selected = null;
     this.highlight();

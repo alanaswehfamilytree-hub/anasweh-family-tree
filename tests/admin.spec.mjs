@@ -276,6 +276,7 @@ test('bulk import, backup and restore', async ({ page }, info) => {
   await expect(page.locator('#import-replace')).toBeDisabled();
   await page.fill('#import-text', 'ماجد');
   await page.click('#import-show');
+  await expect(page.locator('#import-tree .node[data-id="B.1"]'), 'the preview shows the new son').toHaveCount(1);
   await page.click('#import-confirm');
   await expect(page.locator('#tree .node[data-id="B.1"]')).toHaveCount(1);
   await page.setInputFiles('#restore-file', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from('{bad') });
