@@ -259,7 +259,7 @@ export class TreeView {
       write(person.name, 'name', 48, n.size.toFixed(1));
       write(code, 'code', 80, 18);
     } else {
-      if (person.fatherId === null) write('فرع غير موصول', 'note', -68, 26);
+      if (person.fatherId === null) write(`شجرة ${person.name}`, 'note', -68, 26);
       else {
         n.link = el('g', {}, this.linkLayer);
         n.linkBack = el('path', { class: 'link-shadow', pathLength: 1 }, n.link);

@@ -57,7 +57,7 @@ test('phone: from father to son and back with the back button', async ({ page },
   await withForest(page);
   await start(page);
   await expect(page.locator('.only')).toHaveText(['الجد التجريبي الثاني', 'الجد التجريبي الثالث']);
-  await expect(page.locator('.apart')).toContainText('فرع غير موصول');
+  await expect(page.locator('.apart')).toContainText('شجرة أصل تجريبي منفصل');
   await expectCleanList(page);
   await shot(page, info, '41-phone-line');
   await son(page, 'الابن التجريبي الأول').click();

@@ -196,7 +196,7 @@ export class PhoneList {
     for (const root of this.model.roots) {
       if (root === person) continue;
       const box = make('div', 'apart', '', page);
-      make('p', '', root === this.model.root ? 'الشجرة الرئيسية' : 'فرع غير موصول في الشجرة الأصلية', box);
+      make('p', '', root === this.model.root ? 'الشجرة الرئيسية' : `شجرة ${root.name}`, box);
       this.button('plate name', root, box);
     }
   }
